@@ -1,0 +1,13 @@
+# Local Claude Code settings (machine-specific)
+.claude/settings.local.json
+
+# Browser-automation / test artifacts
+.playwright-mcp/
+*.png
+
+# OS cruft
+Thumbs.db
+.DS_Store
+
+# Node (not used by the app itself, but keeps stray installs out)
+node_modules/

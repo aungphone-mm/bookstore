@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LibreReads — Free Public Domain Ebooks</title>
+  <meta name="description" content="Browse, search and download thousands of free public-domain ebooks from Project Gutenberg." />
+
+  <!--
+    ─────────────────────────────────────────────────────────────
+    THEME BOOTSTRAP (must run BEFORE first paint)
+    Reads the saved theme from localStorage, falling back to the OS
+    preference, and stamps `dark` on <html> immediately. Without this
+    the page paints light for a frame before JS runs = white flash.
+    ─────────────────────────────────────────────────────────────
+  -->
+  <script>
+    (function () {
+      const saved = localStorage.getItem('librereads-theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (saved === 'dark' || (!saved && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+
+  <!-- Tailwind Play CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind config MUST come AFTER the CDN tag, or it is ignored. -->
+  <script>
+    tailwind.config = {
+      darkMode: 'class', // toggled by adding/removing `dark` on <html>
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Iowan Old Style"', 'Georgia', 'Cambria', 'serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="preconnect" href="https://www.gutenberg.org" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>" />
+</head>
+
+<body class="bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100 antialiased transition-colors">
+
+  <!-- ══════════════════════ HEADER ══════════════════════ -->
+  <header class="sticky top-0 z-30 border-b border-stone-200/80 dark:border-stone-800 bg-stone-50/85 dark:bg-stone-950/85 backdrop-blur-md">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+
+      <!-- Top row: logo + search + theme toggle -->
+      <div class="flex items-center gap-3 sm:gap-5 py-3.5">
+
+        <!-- Logo / title -->
+        <a href="./" class="flex items-center gap-2.5 shrink-0 group">
+          <span class="grid h-9 w-9 place-items-center rounded-lg bg-amber-500 text-stone-950 shadow-sm shadow-amber-500/30 transition-transform group-hover:-rotate-6">
+            <!-- book glyph -->
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+            </svg>
+          </span>
+          <span class="hidden sm:block font-serif text-xl font-bold tracking-tight">
+            Libre<span class="text-amber-600 dark:text-amber-500">Reads</span>
+          </span>
+        </a>
+
+        <!-- Search bar (debounced live search, wired in app.js) -->
+        <div class="relative flex-1 max-w-xl">
+          <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            autocomplete="off"
+            placeholder="Search by title or author…"
+            aria-label="Search books by title or author"
+            class="w-full rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 py-2.5 pl-9 pr-10 text-sm outline-none transition
+                   placeholder:text-stone-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/25" />
+          <!-- Clear button, revealed by app.js when the field has a value -->
+          <button id="search-clear" type="button" aria-label="Clear search" hidden
+            class="absolute right-2.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-stone-400 hover:bg-stone-200 hover:text-stone-700 dark:hover:bg-stone-800 dark:hover:text-stone-200">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+
+        <!-- Light / dark toggle -->
+        <button id="theme-toggle" type="button" aria-label="Toggle light and dark theme"
+          class="shrink-0 grid h-9 w-9 place-items-center rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-600 dark:text-stone-300 transition hover:border-amber-500 hover:text-amber-600 dark:hover:text-amber-500">
+          <!-- sun: shown in dark mode -->
+          <svg class="hidden h-4.5 w-4.5 dark:block" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </svg>
+          <!-- moon: shown in light mode -->
+          <svg class="h-4.5 w-4.5 dark:hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Bottom row: topic / genre quick filters (populated statically, activated in app.js) -->
+      <nav id="topic-bar" aria-label="Topic filters"
+        class="flex gap-2 overflow-x-auto pb-3 -mx-1 px-1 no-scrollbar">
+        <!-- data-topic="" is the "All" pill; the rest map to Gutendex ?topic= -->
+        <button class="topic-chip" data-topic="">All books</button>
+        <button class="topic-chip" data-topic="fiction">Fiction</button>
+        <button class="topic-chip" data-topic="history">History</button>
+        <button class="topic-chip" data-topic="science">Science</button>
+        <button class="topic-chip" data-topic="poetry">Poetry</button>
+        <button class="topic-chip" data-topic="mystery">Mystery</button>
+        <button class="topic-chip" data-topic="adventure">Adventure</button>
+        <button class="topic-chip" data-topic="philosophy">Philosophy</button>
+        <button class="topic-chip" data-topic="children">Children</button>
+        <button class="topic-chip" data-topic="romance">Romance</button>
+        <button class="topic-chip" data-topic="horror">Horror</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ══════════════════════ MAIN ══════════════════════ -->
+  <main class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-24">
+
+    <!-- Hero: hidden as soon as the user searches or filters -->
+    <section id="hero" class="py-10 sm:py-14 text-center">
+      <h1 class="font-serif text-3xl sm:text-5xl font-bold tracking-tight">
+        Seventy thousand books.<br class="hidden sm:block" />
+        <span class="text-amber-600 dark:text-amber-500">Free, forever.</span>
+      </h1>
+      <p class="mx-auto mt-4 max-w-lg text-sm sm:text-base text-stone-600 dark:text-stone-400">
+        Every title in the public domain, straight from Project Gutenberg — read online or download as EPUB, Kindle, or plain text.
+      </p>
+    </section>
+
+    <!-- Results summary bar -->
+    <div class="flex items-baseline justify-between gap-4 border-b border-stone-200 dark:border-stone-800 pb-3 mb-6">
+      <h2 id="results-title" class="font-serif text-lg sm:text-xl font-semibold">Popular this week</h2>
+      <p id="results-count" class="text-xs sm:text-sm text-stone-500 dark:text-stone-400 tabular-nums"></p>
+    </div>
+
+    <!-- Book grid: 1 col mobile → 4 cols desktop, exactly per spec -->
+    <div id="book-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6"></div>
+
+    <!-- Empty state (no search results) -->
+    <div id="empty-state" hidden class="py-20 text-center">
+      <div class="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-stone-100 dark:bg-stone-900 text-stone-400">
+        <svg class="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5M8.5 11h5" />
+        </svg>
+      </div>
+      <h3 class="mt-5 font-serif text-xl font-semibold">Nothing on this shelf</h3>
+      <p id="empty-detail" class="mx-auto mt-2 max-w-sm text-sm text-stone-500 dark:text-stone-400"></p>
+      <button id="empty-reset" type="button"
+        class="mt-6 rounded-full bg-stone-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-stone-700 dark:bg-amber-500 dark:text-stone-950 dark:hover:bg-amber-400">
+        Reset filters
+      </button>
+    </div>
+
+    <!-- Network / API error state -->
+    <div id="error-state" hidden class="py-20 text-center">
+      <h3 class="font-serif text-xl font-semibold">Couldn't reach the library</h3>
+      <p id="error-detail" class="mx-auto mt-2 max-w-sm text-sm text-stone-500 dark:text-stone-400"></p>
+      <button id="error-retry" type="button"
+        class="mt-6 rounded-full bg-stone-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-stone-700 dark:bg-amber-500 dark:text-stone-950 dark:hover:bg-amber-400">
+        Try again
+      </button>
+    </div>
+
+    <!-- Pagination: "Load More" pulls the `next` URL returned by Gutendex -->
+    <div class="mt-12 flex justify-center">
+      <button id="load-more" type="button" hidden
+        class="group inline-flex items-center gap-2 rounded-full border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-7 py-3 text-sm font-medium transition
+               hover:border-amber-500 hover:text-amber-600 dark:hover:text-amber-500 disabled:opacity-50 disabled:cursor-wait">
+        <span id="load-more-label">Load more books</span>
+        <svg id="load-more-spinner" class="hidden h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <path d="M12 3a9 9 0 1 0 9 9" />
+        </svg>
+      </button>
+    </div>
+  </main>
+
+  <!-- ══════════════════════ FOOTER ══════════════════════ -->
+  <footer class="border-t border-stone-200 dark:border-stone-800 py-8">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 text-center text-xs text-stone-500 dark:text-stone-400">
+      <p>
+        Books &amp; metadata via the free
+        <a href="https://gutendex.com" target="_blank" rel="noopener" class="font-medium text-amber-600 dark:text-amber-500 hover:underline">Gutendex API</a>
+        · Content from
+        <a href="https://www.gutenberg.org" target="_blank" rel="noopener" class="font-medium text-amber-600 dark:text-amber-500 hover:underline">Project Gutenberg</a>
+      </p>
+      <p class="mt-1.5">LibreReads is a static, client-side app — no server, no tracking, no accounts.</p>
+    </div>
+  </footer>
+
+  <!-- ══════════════════════ BOOK DETAIL MODAL ══════════════════════ -->
+  <!-- Rendered empty; app.js fills #modal-body and toggles `hidden`. -->
+  <div id="modal" hidden class="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-backdrop" class="absolute inset-0 bg-stone-950/60 backdrop-blur-sm modal-backdrop"></div>
+    <div class="relative flex min-h-full items-end sm:items-center justify-center p-0 sm:p-6">
+      <div id="modal-panel"
+        class="modal-panel relative w-full sm:max-w-2xl max-h-[92vh] sm:max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl
+               bg-white dark:bg-stone-900 shadow-2xl ring-1 ring-stone-900/5 dark:ring-white/10">
+        <!-- Close button pinned to the panel -->
+        <button id="modal-close" type="button" aria-label="Close book details"
+          class="absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-white/80 dark:bg-stone-800/80 backdrop-blur text-stone-600 dark:text-stone-300 transition hover:bg-stone-200 dark:hover:bg-stone-700">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════ TOAST STACK ══════════════════════ -->
+  <div id="toast-stack" class="fixed bottom-4 left-1/2 z-[60] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-6 sm:translate-x-0"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
