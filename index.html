@@ -106,6 +106,9 @@
         class="flex gap-2 overflow-x-auto pb-3 -mx-1 px-1 no-scrollbar">
         <!-- data-topic="" is the "All" pill; the rest map to Gutendex ?topic= -->
         <button class="topic-chip" data-topic="">All books</button>
+        <!-- Burma: the catalogue predates the 1989 rename, so the API topic is
+             "burma" even though the chip is labelled with the modern name. -->
+        <button class="topic-chip" data-topic="burma">Myanmar / Burma</button>
         <button class="topic-chip" data-topic="fiction">Fiction</button>
         <button class="topic-chip" data-topic="history">History</button>
         <button class="topic-chip" data-topic="science">Science</button>
@@ -135,9 +138,13 @@
     </section>
 
     <!-- Results summary bar -->
-    <div class="flex items-baseline justify-between gap-4 border-b border-stone-200 dark:border-stone-800 pb-3 mb-6">
-      <h2 id="results-title" class="font-serif text-lg sm:text-xl font-semibold">Popular this week</h2>
-      <p id="results-count" class="text-xs sm:text-sm text-stone-500 dark:text-stone-400 tabular-nums"></p>
+    <div class="border-b border-stone-200 dark:border-stone-800 pb-3 mb-6">
+      <div class="flex items-baseline justify-between gap-4">
+        <h2 id="results-title" class="font-serif text-lg sm:text-xl font-semibold">Popular this week</h2>
+        <p id="results-count" class="text-xs sm:text-sm text-stone-500 dark:text-stone-400 tabular-nums shrink-0"></p>
+      </div>
+      <!-- Shown when a modern place name was rewritten to its historical form -->
+      <p id="search-note" hidden class="mt-1.5 text-xs text-stone-500 dark:text-stone-400"></p>
     </div>
 
     <!-- Book grid: 1 col mobile → 4 cols desktop, exactly per spec -->

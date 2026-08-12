@@ -23,7 +23,10 @@
 const API_BASE = 'https://gutendex.com/books';
 const SEARCH_DEBOUNCE_MS = 400;
 const SKELETON_COUNT = 12;
-const REQUEST_TIMEOUT_MS = 15000; // give up on a hung request and let the user retry
+// Gutendex regularly takes 8–12s on uncached queries and degrades further when
+// it throttles a busy IP, so this only needs to catch a genuinely hung request
+// — not a merely slow one. An earlier 15s value tripped on healthy responses.
+const REQUEST_TIMEOUT_MS = 45000;
 const THEME_KEY = 'librereads-theme';
 
 /** Shorthand for document.getElementById. */
@@ -84,6 +87,7 @@ const state = {
   count: 0,         // total matches reported by Gutendex
   loading: false,   // a request is in flight
   requestId: 0,     // monotonic token — guards against stale responses
+  searchNote: null, // e.g. "Showing results for “burma”…" after a rewrite
 };
 
 /**
@@ -95,7 +99,71 @@ const bookCache = new Map();
 /** In-flight request, aborted whenever a newer one starts. */
 let controller = null;
 
+/**
+ * Response cache, keyed by request URL and living for the page session.
+ *
+ * Gutendex is slow (8–12s typical, far worse when it throttles), so without
+ * this, stepping back to a topic you already viewed costs another full wait.
+ * The catalogue is static public-domain metadata, so there is nothing to go
+ * stale within a session.
+ */
+const responseCache = new Map();
+
 /* ══════════════ 3. API LAYER ══════════════ */
+
+/**
+ * Modern place names → the historical spelling the catalogue actually uses.
+ *
+ * Project Gutenberg is almost entirely pre-1929 works, so a search for
+ * "Myanmar" (renamed 1989) finds nothing while "Burma" finds 20+ books.
+ * Same story for Thailand/Siam, Istanbul/Constantinople and friends.
+ *
+ * Every pair below was checked against the live API: the modern name returns
+ * 0 results and the historical one returns real matches. Deliberately NOT
+ * included:
+ *   • yangon → rangoon  — both return 0, so the rewrite buys nothing
+ *   • bagan  → pagan    — "pagan" is an ordinary English word; it returns 34
+ *                         books about heathenism, not the Burmese city
+ *   • iran   → persia   — "iran" already returns results on its own
+ */
+const PLACE_SYNONYMS = [
+  { modern: 'myanmar', historical: 'burma', note: 'Burma was renamed Myanmar in 1989' },
+  { modern: 'ayeyarwady', historical: 'irrawaddy', note: 'the river is spelled Irrawaddy in these texts' },
+  { modern: 'thailand', historical: 'siam', note: 'Siam was renamed Thailand in 1939' },
+  { modern: 'sri lanka', historical: 'ceylon', note: 'Ceylon was renamed Sri Lanka in 1972' },
+  { modern: 'istanbul', historical: 'constantinople', note: 'renamed Istanbul in 1930' },
+  { modern: 'beijing', historical: 'peking', note: 'romanised as Peking in these texts' },
+  { modern: 'mumbai', historical: 'bombay', note: 'Bombay was renamed Mumbai in 1995' },
+  { modern: 'kolkata', historical: 'calcutta', note: 'Calcutta was renamed Kolkata in 2001' },
+  { modern: 'chennai', historical: 'madras', note: 'Madras was renamed Chennai in 1996' },
+];
+
+/**
+ * Rewrite modern place names in a query to the spelling the catalogue uses.
+ * Substitutes rather than adds: Gutendex requires *every* search term to
+ * match, so appending the historical name alongside the modern one would
+ * guarantee zero results.
+ *
+ * @returns {{ query: string, note: string|null }}
+ */
+function expandQuery(query) {
+  let out = query;
+  let note = null;
+
+  for (const { modern, historical, note: why } of PLACE_SYNONYMS) {
+    // \b won't do here — "sri lanka" contains a space. Match on word
+    // boundaries built from the surrounding characters instead.
+    const pattern = new RegExp(`(^|[^a-z])${modern}($|[^a-z])`, 'i');
+    if (!pattern.test(out)) continue;
+
+    out = out.replace(new RegExp(`(^|[^a-z])${modern}($|[^a-z])`, 'gi'),
+      (_, before, after) => `${before}${historical}${after}`);
+    // Report the first rewrite only; two in one query is vanishingly rare.
+    if (!note) note = `Showing results for “${historical}” — ${why}.`;
+  }
+
+  return { query: out, note };
+}
 
 /**
  * Build a Gutendex query URL.
@@ -105,7 +173,13 @@ let controller = null;
  */
 function buildUrl() {
   const url = new URL(API_BASE + '/');
-  if (state.query) url.searchParams.set('search', state.query);
+  if (state.query) {
+    const { query, note } = expandQuery(state.query);
+    state.searchNote = note; // surfaced under the results heading
+    url.searchParams.set('search', query);
+  } else {
+    state.searchNote = null;
+  }
   if (state.topic) url.searchParams.set('topic', state.topic);
   return url.toString();
 }
@@ -195,9 +269,13 @@ async function loadBooks({ append = false } = {}) {
   }
 
   try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) throw new Error(`Gutendex responded with ${res.status}`);
-    const data = await res.json();
+    let data = responseCache.get(url);
+    if (!data) {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) throw new Error(`Gutendex responded with ${res.status}`);
+      data = await res.json();
+      responseCache.set(url, data);
+    }
 
     if (myRequest !== state.requestId) return; // a newer request won
 
@@ -344,9 +422,21 @@ function cardTemplate(book) {
 
 /** Results heading, derived from the query/topic currently being requested. */
 function renderHeadline() {
-  const topicLabel = state.topic
-    ? state.topic.charAt(0).toUpperCase() + state.topic.slice(1)
-    : '';
+  // Prefer the chip's own label ("Myanmar / Burma") over the raw API topic.
+  const chip = state.topic
+    ? document.querySelector(`.topic-chip[data-topic="${state.topic}"]`)
+    : null;
+  const topicLabel = chip
+    ? chip.textContent.trim()
+    : state.topic
+      ? state.topic.charAt(0).toUpperCase() + state.topic.slice(1)
+      : '';
+
+  // Note about a rewritten place name, when there is one.
+  const noteEl = $('search-note');
+  noteEl.textContent = state.searchNote || '';
+  noteEl.hidden = !state.searchNote;
+
   if (state.query) {
     $('results-title').textContent =
       `Results for “${state.query}”${topicLabel ? ` · ${topicLabel}` : ''}`;
